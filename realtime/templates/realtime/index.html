@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Realtime Endpoint Demo</title>
+  <style>
+    :root {
+      --bg:#0b0f19;
+      --panel:#121a2a;
+      --muted:#9fb0d0;
+      --text:#eaf0ff;
+      --good:#2ecc71;
+      --bad:#ff4d4f;
+      --warn:#f5c542;
+      --info:#4da3ff;
+    }
+    body {
+      margin:0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background:var(--bg);
+      color:var(--text);
+    }
+    .wrap {
+      display:grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap:16px;
+      padding:16px;
+      height:100vh;
+      box-sizing:border-box;
+    }
+    .card {
+      background:var(--panel);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:16px;
+      padding:16px;
+      box-shadow: 0 8px 24px rgba(0,0,0,.25);
+      min-height: 0;
+    }
+    h1 {
+      margin:0 0 8px;
+      font-size:20px;
+    }
+    .row {
+      display:flex;
+      gap:12px;
+      flex-wrap:wrap;
+      align-items:center;
+    }
+    label {
+      font-size:12px;
+      color:var(--muted);
+      display:block;
+      margin-bottom:6px;
+    }
+    input, select {
+      background:#0f1524;
+      color:var(--text);
+      border:1px solid rgba(255,255,255,.14);
+      border-radius:10px;
+      padding:10px 12px;
+      outline:none;
+    }
+    input {
+      width:min(520px, 100%);
+    }
+    button {
+      border:0;
+      border-radius:12px;
+      padding:10px 14px;
+      font-weight:700;
+      cursor:pointer;
+    }
+    .btn-start { background:var(--good); color:#06130a; }
+    .btn-stop { background:rgba(255,255,255,.12); color:var(--text); }
+    .btn-danger { background:var(--bad); color:#fff; }
+
+    .status {
+      margin-top:18px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+    }
+    .status .big {
+      font-size:56px;
+      font-weight:900;
+      letter-spacing:.5px;
+    }
+    .pill {
+      padding:6px 10px;
+      border-radius:999px;
+      font-size:12px;
+      font-weight:700;
+      border:1px solid rgba(255,255,255,.14);
+      color:var(--muted);
+    }
+    .pill.good {
+      color:#0d3;
+      border-color: rgba(46,204,113,.35);
+      background: rgba(46,204,113,.08);
+    }
+    .pill.bad {
+      color:#ff7b7b;
+      border-color: rgba(255,77,79,.35);
+      background: rgba(255,77,79,.08);
+    }
+    .pill.info {
+      color:#8dc2ff;
+      border-color: rgba(77,163,255,.35);
+      background: rgba(77,163,255,.08);
+    }
+
+    .grid {
+      display:grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap:10px;
+      margin-top:14px;
+    }
+    .kv {
+      background:#0f1524;
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:14px;
+      padding:10px;
+      min-height:62px;
+    }
+    .kv .k {
+      font-size:12px;
+      color:var(--muted);
+    }
+    .kv .v {
+      margin-top:6px;
+      font-size:18px;
+      font-weight:800;
+      word-break: break-word;
+    }
+
+    .transcriptBox {
+      margin-top:14px;
+      background:#0f1524;
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:14px;
+      padding:12px;
+    }
+    .transcriptTitle {
+      font-size:12px;
+      color:var(--muted);
+      margin-bottom:8px;
+    }
+    .transcriptText {
+      min-height:52px;
+      font-size:16px;
+      font-weight:600;
+      line-height:1.5;
+      color:var(--text);
+      word-break: break-word;
+    }
+    .transcriptFinal {
+      margin-top:8px;
+      font-size:13px;
+      color:var(--muted);
+    }
+
+    .log {
+      height: calc(100vh - 32px - 56px);
+      overflow:auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size:12px;
+      line-height:1.4;
+      white-space:pre-wrap;
+    }
+    .log .line {
+      padding:10px;
+      border-bottom:1px solid rgba(255,255,255,.06);
+    }
+
+    .muted { color:var(--muted); }
+    .warn { color:var(--warn); }
+    .small { font-size:12px; color:var(--muted); }
+    .divider { height:1px; background:rgba(255,255,255,.08); margin:12px 0; }
+
+    ul {
+      margin:8px 0 0 18px;
+      padding:0;
+    }
+    li { margin:4px 0; }
+    code {
+      background:rgba(255,255,255,.08);
+      padding:2px 6px;
+      border-radius:6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Realtime Endpoint Demo</h1>
+      <div class="small">
+        Mic → WebSocket → Backend speaking gate + BiLSTM + text veto → Status:
+        <b>Speaking</b>/<b>Stop</b>/<b>Idle</b>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="row">
+        <div style="flex:1; min-width:280px;">
+          <label>WebSocket URL</label>
+          <input id="wsUrl" value="ws://localhost:8000/ws/audio/" />
+          <div class="small muted">Django Channels: <code>ws://localhost:8000/ws/audio/</code></div>
+        </div>
+
+        <div>
+          <label>Chunk size (samples @16k)</label>
+          <select id="chunkSize">
+            <option value="1024">1024 (~64ms)</option>
+            <option value="2048">2048 (~128ms)</option>
+            <option value="4096" selected>4096 (~256ms)</option>
+            <option value="8192">8192 (~512ms)</option>
+          </select>
+        </div>
+
+        <div>
+          <label>Language</label>
+          <select id="asrLang">
+            <option value="en-US" selected>English (en-US)</option>
+            <option value="zh-CN">中文 (zh-CN)</option>
+            <option value="zh-TW">繁體中文 (zh-TW)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="row">
+        <button id="btnStart" class="btn-start">Start Mic</button>
+        <button id="btnStop" class="btn-stop" disabled>Stop Mic</button>
+        <button id="btnClear" class="btn-danger">Clear Log</button>
+        <span id="connPill" class="pill">Disconnected</span>
+        <span id="micPill" class="pill">Mic: Off</span>
+        <span id="asrPill" class="pill">ASR: Off</span>
+      </div>
+
+      <div class="status">
+        <div id="statusBig" class="big">Idle</div>
+        <div>
+          <div class="pill" id="statusPill">—</div>
+          <div class="small muted" id="hint">Click <b>Start Mic</b> and begin speaking.</div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="kv">
+          <div class="k">p_end</div>
+          <div class="v" id="pEnd">—</div>
+        </div>
+        <div class="kv">
+          <div class="k">ASR veto</div>
+          <div class="v" id="asrVeto">—</div>
+        </div>
+        <div class="kv">
+          <div class="k">Last status</div>
+          <div class="v" id="lastMsg">—</div>
+        </div>
+      </div>
+
+      <div class="transcriptBox">
+        <div class="transcriptTitle">Live transcript sent to backend</div>
+        <div id="transcriptText" class="transcriptText">—</div>
+        <div id="transcriptFinal" class="transcriptFinal">Final: —</div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="small muted">
+        Tips:
+        <ul>
+          <li>Use Chrome for best browser ASR support.</li>
+          <li>If WS connects but no result updates, check backend log and websocket URL.</li>
+          <li>Chunk 2048 or 4096 is usually a good tradeoff.</li>
+          <li>If browser ASR is unsupported, audio still works, but connector veto will be weaker.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card">
+      <h1>Log</h1>
+      <div class="small muted">Shows every JSON message sent/received.</div>
+      <div class="divider"></div>
+      <div id="log" class="log"></div>
+    </div>
+  </div>
+
+<script>
+let ws = null;
+let audioCtx = null;
+let sourceNode = null;
+let processorNode = null;
+let mediaStream = null;
+
+let recognition = null;
+let asrSupported = false;
+let asrRunning = false;
+let latestInterimText = "";
+let latestFinalText = "";
+
+const ui = {
+  wsUrl: document.getElementById("wsUrl"),
+  chunkSize: document.getElementById("chunkSize"),
+  asrLang: document.getElementById("asrLang"),
+  btnStart: document.getElementById("btnStart"),
+  btnStop: document.getElementById("btnStop"),
+  btnClear: document.getElementById("btnClear"),
+  connPill: document.getElementById("connPill"),
+  micPill: document.getElementById("micPill"),
+  asrPill: document.getElementById("asrPill"),
+  statusBig: document.getElementById("statusBig"),
+  statusPill: document.getElementById("statusPill"),
+  hint: document.getElementById("hint"),
+  pEnd: document.getElementById("pEnd"),
+  asrVeto: document.getElementById("asrVeto"),
+  lastMsg: document.getElementById("lastMsg"),
+  transcriptText: document.getElementById("transcriptText"),
+  transcriptFinal: document.getElementById("transcriptFinal"),
+  log: document.getElementById("log"),
+};
+
+function logLine(kind, obj) {
+  const ts = new Date().toLocaleTimeString();
+  const div = document.createElement("div");
+  div.className = "line";
+  const prefix = kind === "rx" ? "[RX]" : kind === "tx" ? "[TX]" : "[SYS]";
+  div.textContent = `${ts} ${prefix} ${typeof obj === "string" ? obj : JSON.stringify(obj)}`;
+  ui.log.prepend(div);
+}
+
+function setConn(state) {
+  if (state === "connected") {
+    ui.connPill.textContent = "Connected";
+    ui.connPill.className = "pill good";
+  } else if (state === "connecting") {
+    ui.connPill.textContent = "Connecting...";
+    ui.connPill.className = "pill";
+  } else {
+    ui.connPill.textContent = "Disconnected";
+    ui.connPill.className = "pill";
+  }
+}
+
+function setMic(on) {
+  ui.micPill.textContent = on ? "Mic: On" : "Mic: Off";
+  ui.micPill.className = on ? "pill good" : "pill";
+}
+
+function setASR(state, supported = true) {
+  if (!supported) {
+    ui.asrPill.textContent = "ASR: Unsupported";
+    ui.asrPill.className = "pill";
+    return;
+  }
+  if (state === "on") {
+    ui.asrPill.textContent = "ASR: On";
+    ui.asrPill.className = "pill info";
+  } else {
+    ui.asrPill.textContent = "ASR: Off";
+    ui.asrPill.className = "pill";
+  }
+}
+
+function setTranscript(interimText, finalText) {
+  ui.transcriptText.textContent = interimText && interimText.trim() ? interimText : "—";
+  ui.transcriptFinal.textContent = `Final: ${finalText && finalText.trim() ? finalText : "—"}`;
+}
+
+function setStatus(status, payload) {
+  ui.statusBig.textContent = status;
+
+  if (status === "Stop") {
+    ui.statusBig.style.color = "var(--bad)";
+    ui.statusPill.textContent = "Endpoint detected";
+    ui.statusPill.className = "pill bad";
+  } else if (status === "Speaking") {
+    ui.statusBig.style.color = "var(--good)";
+    ui.statusPill.textContent = "User speaking";
+    ui.statusPill.className = "pill good";
+  } else {
+    ui.statusBig.style.color = "var(--text)";
+    ui.statusPill.textContent = "Idle";
+    ui.statusPill.className = "pill";
+  }
+
+  if (payload) {
+    const p = payload.p_end;
+    ui.pEnd.textContent = (p === null || p === undefined) ? "—" : (typeof p === "number" ? p.toFixed(3) : String(p));
+
+    const veto = payload?.debug?.veto_not_finished;
+    ui.asrVeto.textContent = (veto === null || veto === undefined) ? "—" : String(veto);
+
+    const inputSr = payload?.debug?.input_sr;
+    const speechFrames = payload?.debug?.recent_speech_frames;
+    const tailFrames = payload?.debug?.tail_silence_frames;
+    ui.lastMsg.textContent = `${payload.status || "—"} | sr=${inputSr ?? "-"} | speech=${speechFrames ?? "-"} | tail=${tailFrames ?? "-"}`;
+
+    if (typeof payload.text === "string") {
+      const mergedFinal = latestFinalText;
+      setTranscript(payload.text, mergedFinal);
+    }
+  }
+}
+
+function float32ToBytes(f32) {
+  return f32.buffer;
+}
+
+function sendJson(obj) {
+  if (!ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify(obj));
+  {% comment %} logLine("tx", obj); {% endcomment %}
+}
+
+function stopRecognition() {
+  if (recognition) {
+    try { recognition.onresult = null; } catch (e) {}
+    try { recognition.onend = null; } catch (e) {}
+    try { recognition.onerror = null; } catch (e) {}
+    try { recognition.stop(); } catch (e) {}
+  }
+  recognition = null;
+  asrRunning = false;
+  setASR("off", asrSupported);
+}
+
+function setupRecognition() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    asrSupported = false;
+    setASR("off", false);
+    logLine("sys", "Browser ASR unsupported. Running audio-only mode.");
+    return;
+  }
+
+  asrSupported = true;
+  recognition = new SpeechRecognition();
+  recognition.lang = ui.asrLang.value;
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.maxAlternatives = 1;
+
+  recognition.onstart = () => {
+    asrRunning = true;
+    setASR("on", true);
+    logLine("sys", `ASR started (${recognition.lang})`);
+  };
+
+  recognition.onresult = (event) => {
+    let interim = "";
+    let finals = [];
+
+    for (let i = 0; i < event.results.length; i++) {
+      const res = event.results[i];
+      const text = (res[0] && res[0].transcript) ? res[0].transcript.trim() : "";
+      if (!text) continue;
+
+      if (res.isFinal) finals.push(text);
+      else interim += (interim ? " " : "") + text;
+    }
+
+    if (finals.length > 0) {
+      latestFinalText = finals.join(" ");
+    }
+    latestInterimText = interim || latestFinalText || "";
+
+    setTranscript(latestInterimText, latestFinalText);
+
+    sendJson({
+      text: latestInterimText,
+      final_text: latestFinalText
+    });
+  };
+
+  recognition.onerror = (event) => {
+    logLine("sys", `ASR error: ${event.error || "unknown"}`);
+  };
+
+  recognition.onend = () => {
+    asrRunning = false;
+    setASR("off", true);
+    logLine("sys", "ASR ended");
+
+    // 如果麦克风还开着，则自动重启，避免浏览器识别意外中断
+    if (mediaStream && ws && ws.readyState === 1) {
+      try {
+        recognition.start();
+      } catch (e) {
+        logLine("sys", `ASR restart failed: ${e.message || e}`);
+      }
+    }
+  };
+
+  try {
+    recognition.start();
+  } catch (e) {
+    logLine("sys", `ASR start failed: ${e.message || e}`);
+  }
+}
+
+function stopAll() {
+  try { if (processorNode) processorNode.disconnect(); } catch (e) {}
+  try { if (sourceNode) sourceNode.disconnect(); } catch (e) {}
+  try { if (audioCtx) audioCtx.close(); } catch (e) {}
+
+  processorNode = null;
+  sourceNode = null;
+  audioCtx = null;
+
+  if (mediaStream) {
+    mediaStream.getTracks().forEach(t => t.stop());
+    mediaStream = null;
+  }
+
+  stopRecognition();
+
+  if (ws) {
+    try { ws.close(); } catch (e) {}
+    ws = null;
+  }
+
+  latestInterimText = "";
+  latestFinalText = "";
+  setTranscript("", "");
+
+  setMic(false);
+  setConn("disconnected");
+  ui.btnStart.disabled = false;
+  ui.btnStop.disabled = true;
+  setStatus("Idle", null);
+  ui.hint.innerHTML = 'Click <b>Start Mic</b> and begin speaking.';
+}
+
+async function start() {
+  if (ws) return;
+
+  try {
+    setConn("connecting");
+    const url = ui.wsUrl.value.trim();
+
+    ws = new WebSocket(url);
+    ws.binaryType = "arraybuffer";
+
+    ws.onopen = () => {
+      setConn("connected");
+      logLine("sys", `WS open: ${url}`);
+    };
+
+    ws.onclose = (ev) => {
+      logLine("sys", `WS closed code=${ev.code} reason=${ev.reason || "-"}`);
+      setConn("disconnected");
+    };
+
+    ws.onerror = () => {
+      logLine("sys", "WS error (check URL / backend)");
+    };
+
+    ws.onmessage = (ev) => {
+      try {
+        const payload = JSON.parse(ev.data);
+        {% comment %} logLine("rx", payload); {% endcomment %}
+
+        if (payload.type === "text_ack" || payload.type === "audio_config_ack") {
+          return;
+        }
+
+        setStatus(payload.status || "Idle", payload);
+      } catch (e) {
+        logLine("rx", ev.data);
+      }
+    };
+
+    mediaStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true
+      }
+    });
+    setMic(true);
+
+    const chunk = parseInt(ui.chunkSize.value, 10);
+
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)({
+      sampleRate: 16000
+    });
+
+    logLine("sys", `AudioContext sampleRate=${audioCtx.sampleRate}`);
+
+    sourceNode = audioCtx.createMediaStreamSource(mediaStream);
+    processorNode = audioCtx.createScriptProcessor(chunk, 1, 1);
+
+    sendJson({
+      type: "audio_config",
+      sample_rate: audioCtx.sampleRate,
+      chunk_size: chunk
+    });
+
+    processorNode.onaudioprocess = (e) => {
+      try {
+        if (!ws || ws.readyState !== 1) return;
+        const input = e.inputBuffer.getChannelData(0);
+
+        const copy = new Float32Array(input.length);
+        copy.set(input);
+
+        ws.send(float32ToBytes(copy));
+
+        if (Math.random() < 0.05) {
+          logLine("sys", `audio chunk sent: n=${copy.length}, sr=${audioCtx.sampleRate}`);
+        }
+      } catch (err) {
+        logLine("sys", `onaudioprocess error: ${err.message || err}`);
+      }
+    };
+
+    sourceNode.connect(processorNode);
+
+    const silentGain = audioCtx.createGain();
+    silentGain.gain.value = 0;
+    processorNode.connect(silentGain);
+    silentGain.connect(audioCtx.destination);
+
+    setupRecognition();
+
+    ui.btnStart.disabled = true;
+    ui.btnStop.disabled = false;
+    ui.hint.innerHTML = 'Speak normally. Backend uses audio + partial text to decide <b>Speaking</b> / <b>Stop</b>.';
+    setStatus("Idle", { status: "Idle", p_end: null, debug: {} });
+  } catch (err) {
+    logLine("sys", `start() fatal error: ${err.message || err}`);
+    stopAll();
+  }
+}
+
+ui.btnStart.onclick = () => start().catch(err => {
+  logLine("sys", `Mic start error: ${err.message || err}`);
+  stopAll();
+});
+
+ui.btnStop.onclick = () => stopAll();
+ui.btnClear.onclick = () => { ui.log.innerHTML = ""; };
+
+window.addEventListener("beforeunload", () => stopAll());
+</script>
+</body>
+</html>
